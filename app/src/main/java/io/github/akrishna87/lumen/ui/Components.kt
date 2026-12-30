@@ -44,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -198,17 +196,10 @@ fun BarText(text: String, bold: Boolean = false, enabled: Boolean = true, color:
  * translucent pill with white text; on a plain background it's a grey pill with tinted text.
  */
 @Composable
-fun CapsuleButton(text: String, overMedia: Boolean, modifier: Modifier = Modifier, highlighted: Boolean = false, onClick: () -> Unit) {
+fun CapsuleButton(text: String, overMedia: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val apple = LocalApple.current
-    val bg = when {
-        highlighted -> apple.tint
-        overMedia -> Color.Black.copy(alpha = 0.32f)
-        else -> apple.fill
-    }
-    val fg = when {
-        highlighted || overMedia -> Color.White
-        else -> apple.tint
-    }
+    val bg = if (overMedia) Color.Black.copy(alpha = 0.32f) else apple.fill
+    val fg = if (overMedia) Color.White else apple.tint
     Text(
         text,
         style = AppleType.subheadline.copy(fontWeight = FontWeight.SemiBold),
@@ -236,23 +227,11 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     }
 }
 
-/** Inset-grouped section (rounded card on the grouped background), with optional header and footer. */
+/** Inset-grouped section (rounded card on the grouped background). */
 @Composable
-fun GroupedSection(
-    header: String? = null,
-    footer: String? = null,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val apple = LocalApple.current
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (header != null) 22.dp else 14.dp)) {
-        if (header != null) {
-            Text(header.uppercase(), style = AppleType.footnote, color = apple.secondaryLabel, modifier = Modifier.padding(start = 16.dp, bottom = 7.dp))
-        }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(apple.cell), content = content)
-        if (footer != null) {
-            Text(footer, style = AppleType.footnote, color = apple.secondaryLabel, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 7.dp))
-        }
+fun GroupedSection(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LocalApple.current.cell), content = content)
     }
 }
 
@@ -264,35 +243,29 @@ fun AppleRow(
     icon: ImageVector? = null,
     value: String? = null,
     chevron: Boolean = true,
-    titleColor: Color? = null,
     showDivider: Boolean = true,
-    leading: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val apple = LocalApple.current
-    val hasLeading = icon != null || leading != null
     Column(modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            when {
-                leading != null -> { leading(); Spacer(Modifier.width(12.dp)) }
-                icon != null -> {
-                    Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterStart) {
-                        Icon(icon, null, tint = apple.tint, modifier = Modifier.size(24.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
+            if (icon != null) {
+                Box(Modifier.width(30.dp), contentAlignment = Alignment.CenterStart) {
+                    Icon(icon, null, tint = apple.tint, modifier = Modifier.size(24.dp))
                 }
+                Spacer(Modifier.width(10.dp))
             }
-            Text(title, style = AppleType.body, color = titleColor ?: apple.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(title, style = AppleType.body, color = apple.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (value != null) Text(value, style = AppleType.body, color = apple.secondaryLabel, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
             if (chevron) {
                 Spacer(Modifier.width(6.dp))
                 Icon(AppIcons.ChevronRight, null, tint = apple.tertiaryLabel, modifier = Modifier.size(18.dp))
             }
         }
-        if (showDivider) Hairline(start = if (hasLeading) 56.dp else 16.dp)
+        if (showDivider) Hairline(start = if (icon != null) 56.dp else 16.dp)
     }
 }
 
@@ -362,7 +335,6 @@ fun SearchField(
     focused: Boolean,
     onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val apple = LocalApple.current
     val focus = LocalFocusManager.current
@@ -383,7 +355,7 @@ fun SearchField(
                     cursorBrush = SolidColor(apple.tint),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).onFocusChanged { onFocusChange(it.isFocused) }
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) }
                         .semantics { contentDescription = placeholder },
                 )
             }

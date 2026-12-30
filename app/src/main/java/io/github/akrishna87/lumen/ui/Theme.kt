@@ -40,12 +40,8 @@ data class AppleColors(
     val material: Color,            // the floating Years/Months/All Photos capsule
     val tint: Color,                // systemBlue, Photos' accent
     val red: Color,
-    val green: Color,
     val orange: Color,
-    val yellow: Color,
     val purple: Color,
-    val pink: Color,
-    val teal: Color,
     val gray: Color,
     val dark: Boolean,
 )
@@ -65,12 +61,8 @@ val LightApple = AppleColors(
     material = Color(0xE6F2F2F7),
     tint = Color(0xFF007AFF),
     red = Color(0xFFFF3B30),
-    green = Color(0xFF34C759),
     orange = Color(0xFFFF9500),
-    yellow = Color(0xFFFFCC00),
     purple = Color(0xFFAF52DE),
-    pink = Color(0xFFFF2D55),
-    teal = Color(0xFF30B0C7),
     gray = Color(0xFF8E8E93),
     dark = false,
 )
@@ -90,12 +82,8 @@ val DarkApple = AppleColors(
     material = Color(0xE62C2C2E),
     tint = Color(0xFF0A84FF),
     red = Color(0xFFFF453A),
-    green = Color(0xFF30D158),
     orange = Color(0xFFFF9F0A),
-    yellow = Color(0xFFFFD60A),
     purple = Color(0xFFBF5AF2),
-    pink = Color(0xFFFF375F),
-    teal = Color(0xFF40C8E0),
     gray = Color(0xFF8E8E93),
     dark = true,
 )
@@ -121,7 +109,6 @@ object AppleType {
     val title3 = style(20, 25, FontWeight.SemiBold, -0.4)
     val headline = style(17, 22, FontWeight.SemiBold, -0.35)
     val body = style(17, 22, FontWeight.Normal, -0.35)
-    val callout = style(16, 21, FontWeight.Normal, -0.3)
     val subheadline = style(15, 20, FontWeight.Normal, -0.2)
     val footnote = style(13, 18, FontWeight.Normal, -0.05)
     val caption1 = style(12, 16, FontWeight.Normal, 0.0)
