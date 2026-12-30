@@ -47,14 +47,14 @@ and keeps your favourites.
   Like albums on iPhone they're lists inside Lumen, so no photo is copied. An album's
   **•••** renames or deletes it (deleting an album never deletes its photos), and
   **••• → Remove from Album** takes photos out.
-- **Duplicates** (under Utilities): photos that are exact copies of each other (same
-  size and same picture). **Merge** keeps the oldest, gives it any heart and albums the
-  others had, and moves the rest to Recently Deleted (Android asks first). Near-copies,
+- **Duplicates** (under Utilities): photos whose files are exact copies of each
+  other. **Merge** keeps the oldest, gives it any heart and albums the others had, and moves the rest to Recently Deleted (Android asks first). Near-copies,
   like a resized or re-saved photo, aren't found.
 - **Hidden**: **••• → Hide** takes photos out of Lumen's Library, albums and Search
   into the **Hidden** album under Utilities, which opens only after your fingerprint,
   face or screen lock (on a phone with no screen lock it just opens). It locks again
-  when you leave it or Lumen goes to the background. Hidden photos stay where they are
+  when you leave it or Lumen goes to the background, and can't be screenshotted or seen
+  in the app switcher. Hidden photos stay where they are
   on the phone, so **other apps (Google Photos, Files…) still show them**; this only
   hides them inside Lumen. They're also left out of Recently Deleted, which isn't
   locked.
@@ -178,7 +178,7 @@ GitHub Actions builds it (`.github/workflows/lumen-apk.yml`) on every push:
    white, dated like the original), Search and dark mode. Then it sets a PIN and checks Hidden won't
    open without it, and finally copies a photo and checks Duplicates finds and merges it. Screenshots are saved
    with the build.
-3. **publish**: replaces the `lumen-latest` release with the new APK and the
+3. **publish** (`main` only): replaces the `lumen-latest` release with the new APK and the
    screenshots.
 
 To build locally instead, open this repository in Android Studio, or run

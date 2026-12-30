@@ -258,7 +258,8 @@ fun AlbumScreen(
             onColumnsChange = { columns = it },
             selection = selection,
             onOpen = { onOpen(album, items[it]) },
-            onPreview = { onPreview(album, it) },
+            // The menu (Hide, Add to Album, Delete…) makes no sense for photos already in the trash.
+            onPreview = if (album.isTrash) null else { item -> onPreview(album, item) },
             focusId = focusId,
             leadingItems = 1,
             contentPadding = PaddingValues(bottom = 16.dp),

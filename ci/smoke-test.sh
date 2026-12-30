@@ -500,6 +500,17 @@ sleep 2
 dump hidden
 shot 19-hidden
 has hidden 'content-desc="Photo, ' || fail "the Hidden album doesn't show the hidden photo"
+# Hidden is kept out of screenshots and the app switcher: Android gives no picture, or a black one.
+if [ -f "$OUT/19-hidden.png" ]; then
+  python3 - "$OUT/19-hidden.png" <<'PY' || fail "the Hidden album can be screenshotted"
+import sys
+from PIL import Image
+image = Image.open(sys.argv[1]).convert("L")
+w, h = image.size
+sys.exit(0 if max(image.crop((0, h // 4, w, h * 3 // 4)).getdata()) < 16 else 1)
+PY
+  rm "$OUT/19-hidden.png" # nothing to see in it
+fi
 tap hidden "Select"
 sleep 1
 dump hidden

@@ -7,6 +7,7 @@ import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -181,11 +183,8 @@ class GalleryActions(
      */
     var removed by mutableStateOf(emptySet<Long>())
 
-    /**
-     * Set while Android shows something over Lumen on its behalf (the share sheet, a confirmation,
-     * the unlock prompt), so the Hidden album doesn't re-lock just because of that.
-     */
-    var leavingApp = false
+    /** A short message at the top of the screen, such as why something couldn't be done. */
+    var note by mutableStateOf<String?>(null)
 
     /** An action sheet to show (the ••• menus, album options, confirmations). */
     var sheet by mutableStateOf<SheetRequest?>(null)
@@ -220,8 +219,8 @@ class GalleryActions(
         send.type = type
         send.clipData = ClipData.newUri(activity.contentResolver, "Photos", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        leavingApp = true
-        activity.startActivity(Intent.createChooser(send, null))
+        // Android refuses a very long list of photos.
+        runCatching { activity.startActivity(Intent.createChooser(send, null)) }.onFailure { note = TOO_MANY }
     }
 
     fun toggleFavorite(item: MediaItem) = vm.toggleFavorite(item)
@@ -252,8 +251,6 @@ class GalleryActions(
             removed = removed - items.map { it.id }.toSet()
         }
     }
-
-
 
     /** Asks for a name, makes the album, then (optionally) does something with it. */
     fun newAlbum(then: ((UserAlbum) -> Unit)? = null) {
@@ -326,23 +323,26 @@ class GalleryActions(
 
     fun delete(items: List<MediaItem>) {
         if (items.isEmpty()) return
-        if (Build.VERSION.SDK_INT >= 30) launch(items, vm.deleteRequest(items)) else pendingDelete = items
+        if (Build.VERSION.SDK_INT >= 30) launch(items) { vm.deleteRequest(items) } else pendingDelete = items
     }
 
     /** After the app's own confirmation (Android 8–10). */
     fun confirmDelete(items: List<MediaItem>) {
-        val sender = runCatching { vm.deleteRequest(items) }.getOrNull()
+        val sender = runCatching { vm.deleteRequest(items) }.getOrElse {
+            note = "Couldn\u2019t delete"
+            vm.refresh() // some of them may have gone before it failed
+            return
+        }
         // Android 10 may still ask for permission for photos other apps made; the delete is retried after.
-        if (sender == null) markRemoved(items) else launch(items, sender, retry = true)
+        if (sender == null) markRemoved(items) else launch(items, retry = true) { sender }
     }
 
-    fun recover(items: List<MediaItem>) = launch(items, vm.recoverRequest(items))
+    fun recover(items: List<MediaItem>) = launch(items) { vm.recoverRequest(items) }
 
-    fun deleteForever(items: List<MediaItem>) = launch(items, vm.deleteForeverRequest(items))
+    fun deleteForever(items: List<MediaItem>) = launch(items) { vm.deleteForeverRequest(items) }
 
     /** Called with the answer to Android's confirmation. */
     fun onResult(allowed: Boolean) {
-        leavingApp = false
         val items = waiting
         waiting = emptyList()
         if (!allowed || items.isEmpty()) return
@@ -364,13 +364,17 @@ class GalleryActions(
         vm.refresh()
     }
 
-    private fun launch(items: List<MediaItem>, sender: IntentSender?, retry: Boolean = false) {
+    private fun launch(items: List<MediaItem>, retry: Boolean = false, request: () -> IntentSender?) {
         val launcher = launcher ?: return
-        if (sender == null) return
+        // Android refuses a request for more than a couple of thousand photos.
+        val sender = runCatching(request).getOrElse { note = TOO_MANY; null } ?: return
         waiting = items
         retryDelete = retry
-        leavingApp = true
         launcher.launch(IntentSenderRequest.Builder(sender).build())
+    }
+
+    private companion object {
+        const val TOO_MANY = "Too many items at once. Select fewer."
     }
 }
 
@@ -411,7 +415,6 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
     var slideshow by remember { mutableStateOf<Memory?>(null) }
     // An edited copy waiting to appear in the library, so the viewer can switch to it.
     var editedCopy by remember { mutableStateOf<Long?>(null) }
-    var note by remember { mutableStateOf<String?>(null) }
     val selection = remember { Selection() }
 
     // The Library's own state lives here so it's kept while browsing albums or the viewer.
@@ -437,6 +440,11 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
     val showingHidden = stacks.any { stack -> stack.any { it is Route.AlbumDetail && it.album.isHidden } } ||
         viewer?.album?.isHidden == true || preview?.first?.isHidden == true
     LaunchedEffect(showingHidden) { if (!showingHidden) hiddenUnlocked = false }
+    // Hidden photos stay out of the app switcher's picture of Lumen, and out of screenshots.
+    DisposableEffect(showingHidden) {
+        if (showingHidden) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
     fun lockHidden() {
         // Only a selection inside Hidden ends; one in the Library survives a trip to the home screen.
         if (selection.active && (stacks[tab].lastOrNull() as? Route.AlbumDetail)?.album?.isHidden == true) selection.end()
@@ -448,11 +456,7 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
         }
         if (preview?.first?.isHidden == true) preview = null
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!actions.leavingApp) lockHidden() }
-    // Some of Android's screens (the unlock prompt on Android 11+, delete confirmations) don't stop
-    // Lumen at all, so clear the flag on resume and when they answer, not only on start.
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { actions.leavingApp = false }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { actions.leavingApp = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { lockHidden() }
     val openHidden: () -> Unit = {
         val route = Route.AlbumDetail(AlbumRef(AlbumRef.HIDDEN, "Hidden"), "Albums")
         val fragmentActivity = activity as? FragmentActivity
@@ -460,8 +464,7 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
             hiddenUnlocked = true
             push(route)
         } else if (fragmentActivity != null) {
-            actions.leavingApp = true // the PIN screen (Android 10 and older) stops Lumen
-            HiddenLock.unlock(fragmentActivity, onDone = { actions.leavingApp = false }) {
+            HiddenLock.unlock(fragmentActivity) {
                 hiddenUnlocked = true
                 push(route)
             }
@@ -469,7 +472,7 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
     }
 
     BackHandler(enabled = selection.active && viewer == null) { selection.end() }
-    BackHandler(enabled = stacks[tab].isNotEmpty() && viewer == null && !selection.active) { stacks[tab].removeAt(stacks[tab].lastIndex) }
+    BackHandler(enabled = stacks[tab].isNotEmpty() && viewer == null && !selection.active) { stacks[tab].removeLastOrNull() }
     BackHandler(enabled = tab != 0 && stacks[tab].isEmpty() && viewer == null && !selection.active) { tab = 0 }
 
     Box(Modifier.fillMaxSize().background(apple.background)) {
@@ -498,24 +501,24 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
                             favorites = favorites,
                             selection = selection,
                             actions = actions,
-                            onBack = { stacks[t].removeAt(stacks[t].lastIndex) },
+                            onBack = { stacks[t].removeLastOrNull() },
                             onOpen = open,
                             onPreview = showPreview,
                             focusId = focusId,
                         )
                         Route.Places -> PlacesScreen(
                             state = state,
-                            onBack = { stacks[t].removeAt(stacks[t].lastIndex) },
+                            onBack = { stacks[t].removeLastOrNull() },
                             onPlace = { push(Route.AlbumDetail(it, "Places")) },
                         )
                         Route.Duplicates -> DuplicatesScreen(
                             state = state,
                             actions = actions,
-                            onBack = { stacks[t].removeAt(stacks[t].lastIndex) },
+                            onBack = { stacks[t].removeLastOrNull() },
                         )
                         Route.AllAlbums -> AllAlbumsScreen(
                             state = state,
-                            onBack = { stacks[t].removeAt(stacks[t].lastIndex) },
+                            onBack = { stacks[t].removeLastOrNull() },
                             onAlbum = { push(Route.AlbumDetail(it, "My Albums")) },
                         )
                         null -> when (AppTab.entries[t]) {
@@ -581,7 +584,7 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
                     onEdited = { id ->
                         vm.refresh()
                         editedCopy = id
-                        note = if (id != null) "Saved as a copy" else "Couldn\u2019t save the edited photo"
+                        actions.note = if (id != null) "Saved as a copy" else "Couldn\u2019t save the edited photo"
                     },
                     onClose = {
                         viewer = null
@@ -605,10 +608,10 @@ fun GalleryApp(vm: GalleryViewModel = viewModel()) {
             delay(5_000)
             editedCopy = null
         }
-        note?.let { text ->
+        actions.note?.let { text ->
             LaunchedEffect(text) {
                 delay(2_500)
-                note = null
+                actions.note = null
             }
             Text(
                 text,

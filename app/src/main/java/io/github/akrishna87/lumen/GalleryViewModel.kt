@@ -124,8 +124,9 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 todo.forEachIndexed { i, item ->
                     _textProgress.value = i to todo.size
                     val words = TextReader.words(ctx, item)
-                    withContext(Dispatchers.IO) { runCatching { textIndex.put(item.id, item.modifiedSec, words) } }
-                    textCache[item.id] = item.modifiedSec to words
+                    // One that couldn't be read isn't saved, so it's tried again next time Lumen starts.
+                    if (words != null) withContext(Dispatchers.IO) { runCatching { textIndex.put(item.id, item.modifiedSec, words) } }
+                    textCache[item.id] = item.modifiedSec to words.orEmpty()
                     if (i % 10 == 9) publish()
                 }
                 publish()

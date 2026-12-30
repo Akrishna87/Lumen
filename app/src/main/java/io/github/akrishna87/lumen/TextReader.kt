@@ -38,8 +38,8 @@ object TextReader {
     private val lock = Mutex()
     private var engine: TessBaseAPI? = null
 
-    /** The words in a photo, lower case, for search ("" when there are none). */
-    suspend fun words(context: Context, item: MediaItem): String = read(context, item, INDEX_SIZE) { api, _ ->
+    /** The words in a photo, lower case, for search ("" when there are none, null when it couldn't be read). */
+    suspend fun words(context: Context, item: MediaItem): String? = read(context, item, INDEX_SIZE) { api, _ ->
         val words = ArrayList<String>()
         val it = api.getResultIterator() ?: return@read ""
         it.begin()
@@ -51,7 +51,7 @@ object TextReader {
         } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
         it.delete()
         words.joinToString(" ")
-    } ?: ""
+    }
 
     /** The lines of text in a photo and where they are, for Live Text in the viewer. Boxes are in the photo's pixels. */
     suspend fun lines(context: Context, item: MediaItem): Pair<List<TextLine>, android.util.Size>? {

@@ -17,21 +17,24 @@ import java.util.Collections
 object Thumbnails {
     private const val SIZE = 320
 
-    private val cache = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
-        override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
+    private val cache = object : LruCache<Pair<Long, Long>, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
+        override fun sizeOf(key: Pair<Long, Long>, value: Bitmap) = value.byteCount
     }
-    private val missing: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+    private val missing: MutableSet<Pair<Long, Long>> = Collections.synchronizedSet(HashSet())
     private val limiter = Semaphore(4)
 
-    fun cached(item: MediaItem): Bitmap? = cache.get(item.id)
+    /** Includes the modified time, so a photo that changes gets a new thumbnail. */
+    private val MediaItem.key get() = id to modifiedSec
+
+    fun cached(item: MediaItem): Bitmap? = cache.get(item.key)
 
     suspend fun load(context: Context, item: MediaItem): Bitmap? {
-        cache.get(item.id)?.let { return it }
-        if (item.id in missing) return null
+        cache.get(item.key)?.let { return it }
+        if (item.key in missing) return null
         return limiter.withPermit {
-            cache.get(item.id) ?: withContext(Dispatchers.IO) {
+            cache.get(item.key) ?: withContext(Dispatchers.IO) {
                 val bmp = decode(context.applicationContext, item)
-                if (bmp != null) cache.put(item.id, bmp) else missing += item.id
+                if (bmp != null) cache.put(item.key, bmp) else missing += item.key
                 bmp
             }
         }

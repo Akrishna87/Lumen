@@ -206,7 +206,8 @@ fun LibraryScreen(
             }
         }
 
-        if (items.isNotEmpty() && !selection.active) {
+        // Years and Months keep it even when nothing matches the filter, or there'd be no way back.
+        if ((items.isNotEmpty() || ui.view != LibraryView.ALL) && state.items.isNotEmpty() && !selection.active) {
             SegmentedControl(
                 options = LibraryView.entries.map { it.label },
                 selected = ui.view.ordinal,

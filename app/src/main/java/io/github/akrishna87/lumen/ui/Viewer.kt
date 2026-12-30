@@ -255,6 +255,7 @@ fun Viewer(
     BackHandler { close() }
 
     LaunchedEffect(actions.removed) {
+        hidden = hidden intersect actions.removed // Undo brings a photo back
         val gone = actions.removed - hidden
         if (gone.isEmpty()) return@LaunchedEffect
         val showingGone = current.id in gone
@@ -334,7 +335,6 @@ fun Viewer(
             }
         }
 
-        // Video play button in the middle while paused (as Photos shows), only when the bars are up.
         val heroShot = heroItem
         if (!settled && heroShot != null && rootSize.width > 0) {
             val from = heroFrom
@@ -355,18 +355,28 @@ fun Viewer(
             val photo = fittedRect(current, rootSize)
             val scale = photo.width / size.width
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)).tap { liveText = null; picked = emptySet() }) {
-                lines.forEachIndexed { i, line ->
-                    val box = line.box
-                    val on = i in picked
-                    Box(
-                        Modifier.offset { IntOffset((photo.left + box.left * scale).roundToInt() - 4, (photo.top + box.top * scale).roundToInt() - 4) }
-                            .size(with(density) { (box.width() * scale + 8).toDp() }, with(density) { (box.height() * scale + 8).toDp() })
-                            .graphicsLayer { rotationZ = line.tilt } // along slanted text
-                            .clip(RoundedCornerShape(5.dp)).background(if (on) apple.tint.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.28f))
-                            .border(if (on) 2.dp else 1.dp, if (on) apple.tint else Color.White, RoundedCornerShape(5.dp))
-                            .tap { picked = if (on) picked - i else picked + i }
-                            .semantics { contentDescription = line.text; selected = on },
-                    )
+                // The outlines follow the photo if it was zoomed when Live Text was turned on.
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = zoomScale
+                        scaleY = zoomScale
+                        translationX = zoomOffset.x
+                        translationY = zoomOffset.y
+                    },
+                ) {
+                    lines.forEachIndexed { i, line ->
+                        val box = line.box
+                        val on = i in picked
+                        Box(
+                            Modifier.offset { IntOffset((photo.left + box.left * scale).roundToInt() - 4, (photo.top + box.top * scale).roundToInt() - 4) }
+                                .size(with(density) { (box.width() * scale + 8).toDp() }, with(density) { (box.height() * scale + 8).toDp() })
+                                .graphicsLayer { rotationZ = line.tilt } // along slanted text
+                                .clip(RoundedCornerShape(5.dp)).background(if (on) apple.tint.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.28f))
+                                .border(if (on) 2.dp else 1.dp, if (on) apple.tint else Color.White, RoundedCornerShape(5.dp))
+                                .tap { picked = if (on) picked - i else picked + i }
+                                .semantics { contentDescription = line.text; selected = on },
+                        )
+                    }
                 }
             }
             val chosen = lines.filterIndexed { i, _ -> i in picked }
@@ -447,10 +457,11 @@ fun Viewer(
             }
         }
 
+        // Video play button in the middle while paused (as Photos shows), only when the bars are up.
         if (current.isVideo && !playing && chrome && dismissY == 0f && settled) {
             Box(
                 Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
-                    .tap { player.play() }.semantics { contentDescription = "Play" },
+                    .tap { player.playOrReplay() }.semantics { contentDescription = "Play" },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(AppIcons.Play, null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(36.dp))
@@ -662,6 +673,12 @@ private enum class Mode { UNDECIDED, TRANSFORM, DISMISS, PAGER }
 
 private enum class Phase { OPENING, OPEN, CLOSING }
 
+/** Plays, from the start if the video had finished. */
+private fun Player.playOrReplay() {
+    if (playbackState == Player.STATE_ENDED) seekTo(0)
+    play()
+}
+
 /** Puts text on the clipboard. */
 private fun copyText(context: android.content.Context, text: String) {
     context.getSystemService(android.content.ClipboardManager::class.java)
@@ -728,10 +745,7 @@ private fun VideoControls(player: ExoPlayer, playing: Boolean, item: MediaItem) 
     val fraction = scrubbing ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(if (playing) AppIcons.Pause else AppIcons.Play, if (playing) "Pause" else "Play", tint = apple.label, size = 22.dp) {
-            if (playing) player.pause() else {
-                if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                player.play()
-            }
+            if (playing) player.pause() else player.playOrReplay()
         }
         Text(Format.duration((fraction * duration).toLong()), style = AppleType.caption1.copy(fontWeight = FontWeight.Medium), color = apple.secondaryLabel, modifier = Modifier.width(44.dp), textAlign = TextAlign.End)
         Spacer(Modifier.width(10.dp))

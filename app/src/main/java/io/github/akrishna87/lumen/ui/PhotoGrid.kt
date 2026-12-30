@@ -383,8 +383,8 @@ fun SelectionBadge(selected: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun ThumbImage(item: MediaItem, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(Thumbnails.cached(item), item.id) {
-        if (value == null) value = Thumbnails.load(context, item)
+    val bitmap by produceState<Bitmap?>(Thumbnails.cached(item), item.id, item.modifiedSec) {
+        value = Thumbnails.load(context, item)
     }
     bitmap?.let {
         Image(it.asImageBitmap(), null, contentScale = contentScale, modifier = modifier)
