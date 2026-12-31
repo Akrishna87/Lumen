@@ -89,6 +89,17 @@ open_albums() {
   if has nav 'content-desc="Back"'; then tap nav "Back"; sleep 2; fi
 }
 
+# Opens the last photo from the Library, trying again while the emulator warms up.
+open_photo() { # open_photo <dump name>
+  for _ in 1 2 3 4 5; do
+    dump "$1"
+    has "$1" 'content-desc="\(Unf\|F\)avorite"' && return 0
+    if has "$1" 'content-desc="Photo, '; then tap "$1" "Photo, " last; fi
+    sleep 4
+  done
+  fail "couldn't open a photo ($1)"
+}
+
 adb wait-for-device
 
 echo "--- Copying test photos and a video onto the emulator"
@@ -112,10 +123,7 @@ if [ -f "$PREVIOUS" ]; then
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
   adb shell am start -W -n "$PKG/.MainActivity"
   sleep 6
-  dump old
-  tap old "Photo, " last
-  sleep 3
-  dump old
+  open_photo old
   tap old "Favorite"
   sleep 1
   dump old
@@ -123,10 +131,7 @@ if [ -f "$PREVIOUS" ]; then
   adb install -r "$APK" || fail "this build doesn't install over the published one"
   adb shell am start -W -n "$PKG/.MainActivity"
   sleep 6
-  dump updated
-  tap updated "Photo, " last
-  sleep 3
-  dump updated
+  open_photo updated
   has updated 'content-desc="Unfavorite"' || fail "the favourite was lost in the update"
   if [ -f "$OLD_KEY" ]; then
     said=$(adb install -r "$OLD_KEY" 2>&1) && fail "an APK signed with the old public key still installs over this one"
