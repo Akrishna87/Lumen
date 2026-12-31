@@ -186,11 +186,15 @@ To build locally instead, open this repository in Android Studio, or run
 
 ### About the signing key
 
-`signing/sideload.keystore` (password `lumengallery`) is committed on purpose. It
-lets every build install as an update over the last one, which matters for a
-sideloaded app. Since it's public, it doesn't prove who built the APK. Only install
-builds from this repository's releases. If you ever publish the app more widely,
-make a private key and supply it through the `SIGNING_KEYSTORE`,
-`SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` environment
-variables (for example from GitHub secrets). `app/build.gradle.kts` uses them when
-they're set.
+Android takes an update only from the key that signed the installed app. The old key,
+`signing/sideload.keystore`, is public, so published builds are signed with a private
+key, `signing/release.p12`, which is locked with the `RELEASE_KEY_PASSWORD` repository
+secret. `signing/rotation.lineage` tells phones that it took over from the old key, so
+installed copies update in place and Android 9+ then refuses the old key. Android 8
+only knows the old one.
+
+To set it up once, add the secret (a long random password of at least 20 characters,
+since the locked key is in this repository; keep a copy in a password manager, because
+without it no more updates can be made), then run the
+[Signing key](https://github.com/Akrishna87/lumen/actions/workflows/signing-key.yml)
+workflow. Until then, builds use the old key.

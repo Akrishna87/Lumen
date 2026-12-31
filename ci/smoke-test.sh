@@ -4,12 +4,16 @@
 # (favourite, info, video playback, deleting), press-and-hold previews, drag-selecting, Albums,
 # your own albums, Library filters, Undo, hiding (and the Hidden album's lock), editing a copy, Search (including text
 # inside photos, and Live Text) and dark mode.
-# Usage: smoke-test.sh <apk> <media dir> <output dir>
+# Given the previous build too, first checks that this one installs over it and keeps your favourites.
+# Given one signed with only the old public key too, checks that it can no longer replace this one.
+# Usage: smoke-test.sh <apk> <media dir> <output dir> [previous apk] [old key apk]
 set -euo pipefail
 
 APK="$1"
 MEDIA="$2"
 OUT="$3"
+PREVIOUS="${4:-}"
+OLD_KEY="${5:-}"
 PKG=io.github.akrishna87.lumen
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
@@ -86,7 +90,6 @@ open_albums() {
 }
 
 adb wait-for-device
-adb install -r "$APK"
 
 echo "--- Copying test photos and a video onto the emulator"
 adb shell mkdir -p /sdcard/DCIM/Camera /sdcard/Pictures/Screenshots /sdcard/Pictures/Panoramas
@@ -101,8 +104,41 @@ done
 adb shell content query --uri content://media/external/file --projection _id:_display_name:media_type:relative_path \
   --where "media_type IN (1,3)" || true
 
-echo "--- The welcome screen, before access is given"
 adb shell settings put global hide_error_dialogs 1 || true
+if [ -f "$PREVIOUS" ]; then
+  echo "--- Updating from the published build"
+  adb install "$PREVIOUS"
+  adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES
+  adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO
+  adb shell am start -W -n "$PKG/.MainActivity"
+  sleep 6
+  dump old
+  tap old "Photo, " last
+  sleep 3
+  dump old
+  tap old "Favorite"
+  sleep 1
+  dump old
+  has old 'content-desc="Unfavorite"' || fail "couldn't favourite a photo in the published build"
+  adb install -r "$APK" || fail "this build doesn't install over the published one"
+  adb shell am start -W -n "$PKG/.MainActivity"
+  sleep 6
+  dump updated
+  tap updated "Photo, " last
+  sleep 3
+  dump updated
+  has updated 'content-desc="Unfavorite"' || fail "the favourite was lost in the update"
+  if [ -f "$OLD_KEY" ]; then
+    said=$(adb install -r "$OLD_KEY" 2>&1) && fail "an APK signed with the old public key still installs over this one"
+    grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE <<< "$said" || fail "the old-key APK was refused for another reason: $said"
+    echo "PASS: refuses an update signed with the old public key"
+  fi
+  adb uninstall "$PKG"
+  echo "PASS: updates the published build and keeps your favourites"
+fi
+adb install -r "$APK"
+
+echo "--- The welcome screen, before access is given"
 adb logcat -c
 adb shell am start -W -n "$PKG/.MainActivity"
 sleep 5
