@@ -103,6 +103,11 @@ open_photo() { # open_photo <dump name>
 adb wait-for-device
 
 echo "--- Copying test photos and a video onto the emulator"
+# Shared storage isn't writable for the first moments after the emulator starts.
+for _ in $(seq 1 30); do
+  adb shell "mkdir -p /sdcard/DCIM/Camera && touch /sdcard/DCIM/Camera/ready.jpg && rm /sdcard/DCIM/Camera/ready.jpg" && break
+  sleep 2
+done
 adb shell mkdir -p /sdcard/DCIM/Camera /sdcard/Pictures/Screenshots /sdcard/Pictures/Panoramas
 for f in "$MEDIA"/camera/*; do adb push "$f" /sdcard/DCIM/Camera/ > /dev/null; done
 for f in "$MEDIA"/screenshots/*; do adb push "$f" /sdcard/Pictures/Screenshots/ > /dev/null; done
